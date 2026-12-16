@@ -1,0 +1,5 @@
+[dependencies]
+"php/php" = "^8.3"
+
+[command]
+run = "php -S 0.0.0.0:8080 -t public"
