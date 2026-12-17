@@ -17,6 +17,7 @@ class PublicStorageTest extends TestCase
 
     public function test_public_filesystem_config_and_boot_directories_are_configured(): void
     {
+        $this->assertFalse(config('filesystems.disks.local.serve'));
         $this->assertSame(storage_path('app/public'), config('filesystems.disks.public.root'));
         $this->assertSame(
             rtrim((string) env('APP_URL', 'http://localhost'), '/') . '/storage',

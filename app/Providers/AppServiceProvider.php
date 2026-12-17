@@ -38,7 +38,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Ensure public storage directories and symlink exist safely.
+     * Ensure public storage directories exist safely.
      */
     private function ensurePublicStorageReady(): void
     {
@@ -53,30 +53,6 @@ class AppServiceProvider extends ServiceProvider
             }
         } catch (\Throwable) {
             // Avoid crashing boot if storage is temporarily read-only during build steps.
-        }
-
-        $this->ensurePublicStorageSymlink($publicRoot);
-    }
-
-    /**
-     * Create the public/storage symlink if missing without crashing restricted environments.
-     */
-    private function ensurePublicStorageSymlink(string $target): void
-    {
-        $link = public_path('storage');
-
-        try {
-            // Remove broken symlink (e.g. stale container build target) before recreating.
-            if (is_link($link) && ! file_exists($link)) {
-                @unlink($link);
-            }
-
-            if (! file_exists($link) && ! is_link($link)) {
-                File::ensureDirectoryExists(dirname($link), 0755, true);
-                File::link($target, $link);
-            }
-        } catch (\Throwable) {
-            // Environments without symlink support rely on the /storage/{path} fallback route.
         }
     }
 }
