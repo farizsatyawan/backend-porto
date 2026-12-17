@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicStorageUrl;
 use Illuminate\Database\Eloquent\Model;
 
 class Project extends Model
 {
+    use HasPublicStorageUrl;
+
     /**
      * The attributes that are mass assignable.
      *
@@ -21,6 +24,15 @@ class Project extends Model
     ];
 
     /**
+     * The accessors to append to the model's array form.
+     *
+     * @var array<int, string>
+     */
+    protected $appends = [
+        'image_url',
+    ];
+
+    /**
      * The attributes that should be cast.
      *
      * @return array<string, string>
@@ -30,5 +42,13 @@ class Project extends Model
         return [
             'tech_stack' => 'array',
         ];
+    }
+
+    /**
+     * Get the public URL for the project image.
+     */
+    public function getImageUrlAttribute(): ?string
+    {
+        return $this->buildPublicStorageUrl('projects', $this->image);
     }
 }

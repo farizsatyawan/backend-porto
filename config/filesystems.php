@@ -33,7 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Disabled so Laravel's storage.local route does not override the public /storage/{path} fallback route.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

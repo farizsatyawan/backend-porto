@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class ProjectController extends Controller
 {
@@ -36,6 +34,8 @@ class ProjectController extends Controller
             'tech_stack'  => 'nullable',
         ]);
 
+        unset($validated['image']);
+
         // Handle tech_stack: accept JSON string or array
         if (isset($validated['tech_stack']) && is_string($validated['tech_stack'])) {
             $validated['tech_stack'] = json_decode($validated['tech_stack'], true);
@@ -43,10 +43,11 @@ class ProjectController extends Controller
 
         // Handle project image upload
         if ($request->hasFile('image')) {
-            $file = $request->file('image');
-            $filename = 'project_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->storeAs('projects', $filename, 'public');
-            $validated['image'] = $filename;
+            $validated['image'] = $this->storePublicFile(
+                $request->file('image'),
+                'projects',
+                'project'
+            );
         }
 
         $project = Project::create($validated);
@@ -83,20 +84,21 @@ class ProjectController extends Controller
             'tech_stack'  => 'nullable',
         ]);
 
+        unset($validated['image']);
+
         // Handle tech_stack: accept JSON string or array
         if (isset($validated['tech_stack']) && is_string($validated['tech_stack'])) {
             $validated['tech_stack'] = json_decode($validated['tech_stack'], true);
         }
 
-        // Handle project image upload (delete old file first)
+        // Handle project image upload (replace old file after new upload succeeds)
         if ($request->hasFile('image')) {
-            if ($project->image) {
-                Storage::disk('public')->delete('projects/' . $project->image);
-            }
-            $file = $request->file('image');
-            $filename = 'project_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->storeAs('projects', $filename, 'public');
-            $validated['image'] = $filename;
+            $validated['image'] = $this->storePublicFile(
+                $request->file('image'),
+                'projects',
+                'project',
+                $project->image
+            );
         }
 
         $project->update($validated);
@@ -104,7 +106,7 @@ class ProjectController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Project updated successfully.',
-            'data'    => $project,
+            'data'    => $project->fresh(),
         ]);
     }
 
@@ -114,9 +116,7 @@ class ProjectController extends Controller
     public function destroy(Project $project)
     {
         // Delete associated image file
-        if ($project->image) {
-            Storage::disk('public')->delete('projects/' . $project->image);
-        }
+        $this->deletePublicFile('projects', $project->image);
 
         $project->delete();
 

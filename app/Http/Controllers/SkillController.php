@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Skill;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class SkillController extends Controller
 {
@@ -93,17 +92,24 @@ class SkillController extends Controller
      */
     public function viewCertificate($filename)
     {
-        // Append .pdf if stripped by frontend (IDM workaround)
-        $actualFilename = str_ends_with($filename, '.pdf') ? $filename : $filename . '.pdf';
-        $path = storage_path('app/public/certificates/' . $actualFilename);
+        $safeName = basename(str_replace('\\', '/', $filename));
 
-        if (!file_exists($path)) {
+        if ($safeName === '' || $safeName === '.' || $safeName === '..') {
             abort(404, 'Certificate not found.');
         }
 
-        return response()->file($path, [
+        // Append .pdf if stripped by frontend (IDM workaround)
+        $actualFilename = str_ends_with(strtolower($safeName), '.pdf') ? $safeName : $safeName . '.pdf';
+        $relativePath = 'certificates/' . $actualFilename;
+        $disk = Storage::disk('public');
+
+        if (! $disk->exists($relativePath)) {
+            abort(404, 'Certificate not found.');
+        }
+
+        return response()->file($disk->path($relativePath), [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            'Content-Disposition' => 'inline; filename="' . $actualFilename . '"',
         ]);
     }
 }

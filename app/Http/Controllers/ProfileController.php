@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Profile;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class ProfileController extends Controller
 {
@@ -37,20 +35,24 @@ class ProfileController extends Controller
             'linkedin_link'  => 'nullable|string|max:255',
         ]);
 
+        unset($validated['profile_photo'], $validated['resume_pdf']);
+
         // Handle profile photo upload
         if ($request->hasFile('profile_photo')) {
-            $file = $request->file('profile_photo');
-            $filename = 'profile_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->storeAs('profiles', $filename, 'public');
-            $validated['profile_photo'] = $filename;
+            $validated['profile_photo'] = $this->storePublicFile(
+                $request->file('profile_photo'),
+                'profiles',
+                'profile'
+            );
         }
 
         // Handle resume PDF upload
         if ($request->hasFile('resume_pdf')) {
-            $file = $request->file('resume_pdf');
-            $filename = 'resume_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->storeAs('resumes', $filename, 'public');
-            $validated['resume_pdf'] = $filename;
+            $validated['resume_pdf'] = $this->storePublicFile(
+                $request->file('resume_pdf'),
+                'resumes',
+                'resume'
+            );
         }
 
         $profile = Profile::create($validated);
@@ -88,28 +90,26 @@ class ProfileController extends Controller
             'linkedin_link'  => 'nullable|string|max:255',
         ]);
 
-        // Handle profile photo upload (delete old file first)
+        unset($validated['profile_photo'], $validated['resume_pdf']);
+
+        // Handle profile photo upload (replace old file after new upload succeeds)
         if ($request->hasFile('profile_photo')) {
-            // Delete old photo if exists
-            if ($profile->profile_photo) {
-                Storage::disk('public')->delete('profiles/' . $profile->profile_photo);
-            }
-            $file = $request->file('profile_photo');
-            $filename = 'profile_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->storeAs('profiles', $filename, 'public');
-            $validated['profile_photo'] = $filename;
+            $validated['profile_photo'] = $this->storePublicFile(
+                $request->file('profile_photo'),
+                'profiles',
+                'profile',
+                $profile->profile_photo
+            );
         }
 
-        // Handle resume PDF upload (delete old file first)
+        // Handle resume PDF upload (replace old file after new upload succeeds)
         if ($request->hasFile('resume_pdf')) {
-            // Delete old resume if exists
-            if ($profile->resume_pdf) {
-                Storage::disk('public')->delete('resumes/' . $profile->resume_pdf);
-            }
-            $file = $request->file('resume_pdf');
-            $filename = 'resume_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-            $file->storeAs('resumes', $filename, 'public');
-            $validated['resume_pdf'] = $filename;
+            $validated['resume_pdf'] = $this->storePublicFile(
+                $request->file('resume_pdf'),
+                'resumes',
+                'resume',
+                $profile->resume_pdf
+            );
         }
 
         $profile->update($validated);
@@ -117,7 +117,7 @@ class ProfileController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Profile updated successfully.',
-            'data'    => $profile,
+            'data'    => $profile->fresh(),
         ]);
     }
 
@@ -127,12 +127,8 @@ class ProfileController extends Controller
     public function destroy(Profile $profile)
     {
         // Delete associated files from storage
-        if ($profile->profile_photo) {
-            Storage::disk('public')->delete('profiles/' . $profile->profile_photo);
-        }
-        if ($profile->resume_pdf) {
-            Storage::disk('public')->delete('resumes/' . $profile->resume_pdf);
-        }
+        $this->deletePublicFile('profiles', $profile->profile_photo);
+        $this->deletePublicFile('resumes', $profile->resume_pdf);
 
         $profile->delete();
 
