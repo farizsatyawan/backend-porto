@@ -2,87 +2,56 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PublicStorage;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 abstract class Controller
 {
     /**
-     * Store an uploaded file on the public disk, ensuring the target directory
-     * exists, and optionally remove the previous file after a successful write.
+     * Store an uploaded file on the active public disk, ensuring local directories
+     * exist when needed, and optionally remove the previous file after success.
      */
     protected function storePublicFile(
         UploadedFile $file,
         string $directory,
         string $prefix,
-        ?string $previousFile = null
+        ?string $previousFile = null,
+        ?string $disk = null
     ): string {
         $directory = trim($directory, '/');
-        $disk = Storage::disk('public');
-        $disk->makeDirectory($directory);
+        $diskName = PublicStorage::diskName($disk);
+        $storage = PublicStorage::disk($diskName);
+
+        if (config("filesystems.disks.{$diskName}.driver") === 'local') {
+            $storage->makeDirectory($directory);
+        }
 
         $extension = $file->getClientOriginalExtension() ?: $file->extension() ?: 'bin';
         $filename = $prefix . '_' . Str::random(10) . '.' . strtolower($extension);
 
-        $storedPath = $disk->putFileAs($directory, $file, $filename);
+        $storedPath = $storage->putFileAs($directory, $file, $filename);
 
         if ($storedPath === false) {
             abort(500, "Failed to store uploaded file in {$directory}.");
         }
 
         if ($previousFile) {
-            $this->deletePublicFile($directory, $previousFile);
+            $this->deletePublicFile($directory, $previousFile, $diskName);
         }
 
         return $filename;
     }
 
     /**
-     * Delete a file from the public disk if a valid path can be resolved.
+     * Delete a file from the active public disk if a valid path can be resolved.
      */
-    protected function deletePublicFile(string $directory, ?string $storedValue): void
+    protected function deletePublicFile(string $directory, ?string $storedValue, ?string $disk = null): void
     {
-        $relativePath = $this->resolvePublicRelativePath($directory, $storedValue);
+        $relativePath = PublicStorage::relativePath($directory, $storedValue);
 
         if ($relativePath !== null) {
-            Storage::disk('public')->delete($relativePath);
+            PublicStorage::disk($disk)->delete($relativePath);
         }
-    }
-
-    /**
-     * Resolve a stored filename, relative path, or /storage URL into a path
-     * relative to the root of the public disk.
-     */
-    protected function resolvePublicRelativePath(string $directory, ?string $storedValue): ?string
-    {
-        if (! $storedValue) {
-            return null;
-        }
-
-        $candidate = $storedValue;
-        if (preg_match('#^https?://#i', $candidate)) {
-            $urlPath = parse_url($candidate, PHP_URL_PATH);
-            if (! is_string($urlPath) || ! str_contains($urlPath, '/storage/')) {
-                return null;
-            }
-            $candidate = substr($urlPath, strpos($urlPath, '/storage/') + strlen('/storage/'));
-        }
-
-        $trimmed = ltrim(str_replace('\\', '/', $candidate), '/');
-        if (str_starts_with($trimmed, 'storage/')) {
-            $trimmed = substr($trimmed, strlen('storage/'));
-        }
-
-        $directory = trim($directory, '/');
-        $relativePath = str_starts_with($trimmed, $directory . '/')
-            ? $trimmed
-            : $directory . '/' . $trimmed;
-
-        if ($relativePath === $directory . '/' || str_contains($relativePath, '..') || str_contains($relativePath, "\0")) {
-            return null;
-        }
-
-        return $relativePath;
     }
 }

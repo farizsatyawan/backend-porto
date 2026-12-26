@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Skill;
+use App\Support\PublicStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -88,7 +89,8 @@ class SkillController extends Controller
     }
 
     /**
-     * Stream a certificate PDF inline (IDM-safe).
+     * Stream a certificate PDF inline (IDM-safe) from the active public disk
+     * or legacy local public storage fallback.
      */
     public function viewCertificate($filename)
     {
@@ -101,15 +103,38 @@ class SkillController extends Controller
         // Append .pdf if stripped by frontend (IDM workaround)
         $actualFilename = str_ends_with(strtolower($safeName), '.pdf') ? $safeName : $safeName . '.pdf';
         $relativePath = 'certificates/' . $actualFilename;
-        $disk = Storage::disk('public');
 
-        if (! $disk->exists($relativePath)) {
-            abort(404, 'Certificate not found.');
+        $activeDisk = PublicStorage::diskName();
+        $candidateDisks = $activeDisk === 'public' ? ['public'] : [$activeDisk, 'public'];
+
+        foreach ($candidateDisks as $diskName) {
+            $disk = Storage::disk($diskName);
+            if (! $disk->exists($relativePath)) {
+                continue;
+            }
+
+            $headers = [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="' . $actualFilename . '"',
+            ];
+
+            if (config("filesystems.disks.{$diskName}.driver") === 'local' || is_file($disk->path($relativePath))) {
+                return response()->file($disk->path($relativePath), $headers);
+            }
+
+            $stream = $disk->readStream($relativePath);
+            if ($stream === false) {
+                continue;
+            }
+
+            return response()->stream(function () use ($stream): void {
+                fpassthru($stream);
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }, 200, $headers);
         }
 
-        return response()->file($disk->path($relativePath), [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $actualFilename . '"',
-        ]);
+        abort(404, 'Certificate not found.');
     }
 }

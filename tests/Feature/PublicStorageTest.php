@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Profile;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\PublicStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -156,5 +157,53 @@ class PublicStorageTest extends TestCase
         $response->assertHeader('Content-Type', 'application/pdf');
 
         $this->get('/api/view-certificate/nonexistent')->assertNotFound();
+    }
+
+    public function test_s3_disk_configuration_and_upload_lifecycle(): void
+    {
+        $this->assertSame('s3', config('filesystems.disks.s3.driver'));
+        $this->assertSame(env('AWS_VISIBILITY', 'public'), config('filesystems.disks.s3.visibility'));
+
+        config(['filesystems.default' => 'local', 'filesystems.public_disk' => null]);
+        $this->assertSame('public', PublicStorage::diskName());
+
+        config(['filesystems.default' => 's3', 'filesystems.public_disk' => null]);
+        $this->assertSame('s3', PublicStorage::diskName());
+
+        Storage::fake('s3');
+        Sanctum::actingAs(User::factory()->create());
+
+        $photo = UploadedFile::fake()->image('r2-avatar.png', 100, 100);
+        $resume = UploadedFile::fake()->create('r2-resume.pdf', 100, 'application/pdf');
+
+        $createResponse = $this->post('/api/profiles', [
+            'headline'      => 'R2 Developer',
+            'profile_photo' => $photo,
+            'resume_pdf'    => $resume,
+        ]);
+
+        $createResponse->assertCreated();
+        $profile = Profile::firstOrFail();
+
+        Storage::disk('s3')->assertExists('profiles/' . $profile->profile_photo);
+        Storage::disk('s3')->assertExists('resumes/' . $profile->resume_pdf);
+
+        $getResponse = $this->get('/api/profiles');
+        $getResponse->assertOk()
+            ->assertJsonPath('data.0.profile_photo_url', Storage::disk('s3')->url('profiles/' . $profile->profile_photo))
+            ->assertJsonPath('data.0.resume_pdf_url', Storage::disk('s3')->url('resumes/' . $profile->resume_pdf));
+
+        $oldPhoto = $profile->profile_photo;
+        $this->post('/api/profiles/' . $profile->id, [
+            'profile_photo' => UploadedFile::fake()->image('r2-avatar-2.png', 100, 100),
+        ])->assertOk();
+
+        $profile->refresh();
+        Storage::disk('s3')->assertMissing('profiles/' . $oldPhoto);
+        Storage::disk('s3')->assertExists('profiles/' . $profile->profile_photo);
+
+        $this->delete('/api/profiles/' . $profile->id)->assertOk();
+        Storage::disk('s3')->assertMissing('profiles/' . $profile->profile_photo);
+        Storage::disk('s3')->assertMissing('resumes/' . $profile->resume_pdf);
     }
 }

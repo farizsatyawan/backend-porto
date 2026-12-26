@@ -17,6 +17,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Public Asset Disk
+    |--------------------------------------------------------------------------
+    |
+    | Optional override for uploaded public assets (profiles, resumes, projects).
+    | When unset, uses FILESYSTEM_DISK (falling back to "public" when default is "local").
+    |
+    */
+
+    'public_disk' => env('PUBLIC_FILESYSTEM_DISK'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |
@@ -52,11 +64,12 @@ return [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
-            'region' => env('AWS_DEFAULT_REGION'),
+            'region' => env('AWS_DEFAULT_REGION', 'auto'),
             'bucket' => env('AWS_BUCKET'),
-            'url' => env('AWS_URL'),
+            'url' => env('AWS_URL') ? rtrim((string) env('AWS_URL'), '/') : null,
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'visibility' => env('AWS_VISIBILITY', 'public'),
             'throw' => false,
             'report' => false,
         ],
