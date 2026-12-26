@@ -163,6 +163,14 @@ class PublicStorageTest extends TestCase
     {
         $this->assertSame('s3', config('filesystems.disks.s3.driver'));
         $this->assertSame(env('AWS_VISIBILITY', 'public'), config('filesystems.disks.s3.visibility'));
+        $this->assertSame(
+            filter_var(env('AWS_USE_PATH_STYLE_ENDPOINT', true), FILTER_VALIDATE_BOOL),
+            config('filesystems.disks.s3.use_path_style_endpoint')
+        );
+        $this->assertSame(
+            'profiles/avatar.png',
+            PublicStorage::relativePath('profiles', 'https://xyz.supabase.co/storage/v1/object/public/portfolio/profiles/avatar.png')
+        );
 
         config(['filesystems.default' => 'local', 'filesystems.public_disk' => null]);
         $this->assertSame('public', PublicStorage::diskName());

@@ -77,10 +77,10 @@ class PublicStorage
                 return null;
             }
 
-            if (str_contains($urlPath, '/storage/')) {
-                $candidate = substr($urlPath, strpos($urlPath, '/storage/') + strlen('/storage/'));
-            } elseif (preg_match('#/(' . preg_quote($directory, '#') . '/.+)$#', $urlPath, $matches)) {
+            if (preg_match('#/(' . preg_quote($directory, '#') . '/.+)$#', $urlPath, $matches)) {
                 $candidate = $matches[1];
+            } elseif (str_contains($urlPath, '/storage/') && ! str_contains($urlPath, '/storage/v1/')) {
+                $candidate = substr($urlPath, strpos($urlPath, '/storage/') + strlen('/storage/'));
             } else {
                 return null;
             }
