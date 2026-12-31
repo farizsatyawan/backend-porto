@@ -162,11 +162,13 @@ class PublicStorageTest extends TestCase
     public function test_s3_disk_configuration_and_upload_lifecycle(): void
     {
         $this->assertSame('s3', config('filesystems.disks.s3.driver'));
-        $this->assertSame(env('AWS_VISIBILITY', 'public'), config('filesystems.disks.s3.visibility'));
+        $this->assertSame(env('AWS_VISIBILITY', 'private'), config('filesystems.disks.s3.visibility'));
         $this->assertSame(
             filter_var(env('AWS_USE_PATH_STYLE_ENDPOINT', true), FILTER_VALIDATE_BOOL),
             config('filesystems.disks.s3.use_path_style_endpoint')
         );
+        $this->assertSame('when_required', config('filesystems.disks.s3.request_checksum_calculation'));
+        $this->assertSame('when_required', config('filesystems.disks.s3.response_checksum_validation'));
         $this->assertSame(
             'profiles/avatar.png',
             PublicStorage::relativePath('profiles', 'https://xyz.supabase.co/storage/v1/object/public/portfolio/profiles/avatar.png')
@@ -179,6 +181,19 @@ class PublicStorageTest extends TestCase
             'https://cdn.example.com',
             PublicStorage::s3PublicUrl('https://cdn.example.com/', 'https://xyz.storage.supabase.co/storage/v1/s3', 'porto-assets')
         );
+
+        config(['filesystems.disks.s3.endpoint' => 'https://xyz.storage.supabase.co/storage/v1/s3']);
+        $command = new \Aws\Command('PutObject', [
+            'Bucket' => 'porto-assets',
+            'Key' => 'profiles/avatar.png',
+            'ACL' => 'public-read',
+        ]);
+        PublicStorage::stripUnsupportedAcl($command);
+        $this->assertFalse(isset($command['ACL']));
+
+        $httpOptions = PublicStorage::s3HttpOptions();
+        $this->assertArrayHasKey('verify', $httpOptions);
+        $this->assertFileExists($httpOptions['verify']);
 
         config(['filesystems.default' => 'local', 'filesystems.public_disk' => null]);
         $this->assertSame('public', PublicStorage::diskName());

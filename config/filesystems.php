@@ -57,7 +57,7 @@ return [
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
             'throw' => false,
-            'report' => false,
+            'report' => true,
         ],
 
         's3' => [
@@ -74,9 +74,15 @@ return [
             'endpoint' => rtrim((string) env('AWS_ENDPOINT'), '/') ?: null,
             // Default true for path-style S3 endpoints such as Supabase Storage S3 (/storage/v1/s3).
             'use_path_style_endpoint' => filter_var(env('AWS_USE_PATH_STYLE_ENDPOINT', true), FILTER_VALIDATE_BOOL),
-            'visibility' => env('AWS_VISIBILITY', 'public'),
-            'throw' => false,
-            'report' => false,
+            'request_checksum_calculation' => env('AWS_REQUEST_CHECKSUM_CALCULATION', 'when_required'),
+            'response_checksum_validation' => env('AWS_RESPONSE_CHECKSUM_VALIDATION', 'when_required'),
+            'visibility' => env('AWS_VISIBILITY', 'private'),
+            'options' => [
+                'before_upload' => [\App\Support\PublicStorage::class, 'stripUnsupportedAcl'],
+            ],
+            'http' => \App\Support\PublicStorage::s3HttpOptions(),
+            'throw' => true,
+            'report' => true,
         ],
 
     ],

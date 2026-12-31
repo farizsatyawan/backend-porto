@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\PublicStorage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 abstract class Controller
@@ -30,9 +31,16 @@ abstract class Controller
         $extension = $file->getClientOriginalExtension() ?: $file->extension() ?: 'bin';
         $filename = $prefix . '_' . Str::random(10) . '.' . strtolower($extension);
 
-        $storedPath = $storage->putFileAs($directory, $file, $filename);
+        try {
+            $storedPath = $storage->putFileAs($directory, $file, $filename);
+        } catch (\Throwable $e) {
+            $this->logStorageError('upload', $diskName, $directory, $e->getMessage());
+            $detail = config('app.debug') ? ' (' . $e->getMessage() . ')' : '';
+            abort(500, "Failed to store uploaded file in {$directory}.{$detail}");
+        }
 
         if ($storedPath === false) {
+            $this->logStorageError('upload', $diskName, $directory, 'putFileAs returned false');
             abort(500, "Failed to store uploaded file in {$directory}.");
         }
 
@@ -51,7 +59,31 @@ abstract class Controller
         $relativePath = PublicStorage::relativePath($directory, $storedValue);
 
         if ($relativePath !== null) {
-            PublicStorage::disk($disk)->delete($relativePath);
+            $diskName = PublicStorage::diskName($disk);
+
+            try {
+                PublicStorage::disk($diskName)->delete($relativePath);
+            } catch (\Throwable $e) {
+                $this->logStorageError('delete', $diskName, $relativePath, $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Emit storage errors to both stderr (for container/Wasmer logs) and Laravel log.
+     */
+    private function logStorageError(string $operation, string $diskName, string $target, string $message): void
+    {
+        error_log("[PublicStorage:{$operation}] disk={$diskName} target={$target} error={$message}");
+
+        try {
+            Log::error("PublicStorage {$operation} failed", [
+                'disk' => $diskName,
+                'target' => $target,
+                'error' => $message,
+            ]);
+        } catch (\Throwable) {
+            // Ignore log write failure on read-only local filesystems.
         }
     }
 }

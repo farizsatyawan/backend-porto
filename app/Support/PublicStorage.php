@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Composer\CaBundle\CaBundle;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 
@@ -82,6 +83,51 @@ class PublicStorage
         }
 
         return null;
+    }
+
+    /**
+     * Strip the S3 ACL parameter when targeting S3-compatible providers
+     * such as Supabase Storage that reject x-amz-acl headers.
+     */
+    public static function stripUnsupportedAcl(mixed $command): void
+    {
+        if (! is_array($command) && ! ($command instanceof \ArrayAccess)) {
+            return;
+        }
+
+        $endpoint = strtolower((string) config('filesystems.disks.s3.endpoint', ''));
+        $disableAcl = filter_var(env('AWS_DISABLE_ACL', false), FILTER_VALIDATE_BOOL);
+
+        if ($disableAcl || str_contains($endpoint, '.supabase.co')) {
+            unset($command['ACL']);
+        }
+    }
+
+    /**
+     * Resolve Guzzle/HTTP options for S3 client so TLS works inside minimal
+     * WASI/container runtimes that lack a system CA bundle.
+     *
+     * @return array<string, mixed>
+     */
+    public static function s3HttpOptions(): array
+    {
+        if (class_exists(CaBundle::class)) {
+            try {
+                $caPath = CaBundle::getSystemCaRootBundlePath();
+                if (is_string($caPath) && $caPath !== '' && file_exists($caPath)) {
+                    return ['verify' => $caPath];
+                }
+            } catch (\Throwable) {
+                // Fall back to bundled cacert.pem lookup below.
+            }
+        }
+
+        $bundledCa = base_path('vendor/composer/ca-bundle/res/cacert.pem');
+        if (file_exists($bundledCa)) {
+            return ['verify' => $bundledCa];
+        }
+
+        return [];
     }
 
     /**
