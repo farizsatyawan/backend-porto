@@ -59,6 +59,32 @@ class PublicStorage
     }
 
     /**
+     * Resolve the public base URL for S3-compatible storage.
+     * Prioritizes explicit SUPABASE_PUBLIC_URL / AWS_URL, then derives the
+     * Supabase public object URL when AWS_ENDPOINT targets /storage/v1/s3.
+     */
+    public static function s3PublicUrl(?string $explicitUrl, ?string $endpoint, ?string $bucket): ?string
+    {
+        $trimmedUrl = rtrim((string) $explicitUrl, '/');
+        if ($trimmedUrl !== '') {
+            return $trimmedUrl;
+        }
+
+        $trimmedEndpoint = trim((string) $endpoint);
+        $trimmedBucket = trim((string) $bucket, '/');
+
+        if (
+            $trimmedEndpoint !== '' &&
+            $trimmedBucket !== '' &&
+            preg_match('#^(https?://[^/]+?)(?:\.storage)?(\.supabase\.co)/storage/v1/s3/?$#i', $trimmedEndpoint, $matches)
+        ) {
+            return $matches[1] . $matches[2] . '/storage/v1/object/public/' . $trimmedBucket;
+        }
+
+        return null;
+    }
+
+    /**
      * Normalize a filename, relative path, /storage path, or full asset URL
      * into a clean path relative to the disk root.
      */

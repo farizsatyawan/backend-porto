@@ -171,6 +171,14 @@ class PublicStorageTest extends TestCase
             'profiles/avatar.png',
             PublicStorage::relativePath('profiles', 'https://xyz.supabase.co/storage/v1/object/public/portfolio/profiles/avatar.png')
         );
+        $this->assertSame(
+            'https://xyz.supabase.co/storage/v1/object/public/porto-assets',
+            PublicStorage::s3PublicUrl(null, 'https://xyz.storage.supabase.co/storage/v1/s3', 'porto-assets')
+        );
+        $this->assertSame(
+            'https://cdn.example.com',
+            PublicStorage::s3PublicUrl('https://cdn.example.com/', 'https://xyz.storage.supabase.co/storage/v1/s3', 'porto-assets')
+        );
 
         config(['filesystems.default' => 'local', 'filesystems.public_disk' => null]);
         $this->assertSame('public', PublicStorage::diskName());

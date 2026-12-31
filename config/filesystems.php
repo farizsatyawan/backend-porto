@@ -66,7 +66,11 @@ return [
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
             'bucket' => env('AWS_BUCKET'),
-            'url' => rtrim((string) (env('SUPABASE_PUBLIC_URL') ?: env('AWS_URL')), '/') ?: null,
+            'url' => \App\Support\PublicStorage::s3PublicUrl(
+                env('SUPABASE_PUBLIC_URL') ?: env('AWS_URL'),
+                env('AWS_ENDPOINT'),
+                env('AWS_BUCKET'),
+            ),
             'endpoint' => rtrim((string) env('AWS_ENDPOINT'), '/') ?: null,
             // Default true for path-style S3 endpoints such as Supabase Storage S3 (/storage/v1/s3).
             'use_path_style_endpoint' => filter_var(env('AWS_USE_PATH_STYLE_ENDPOINT', true), FILTER_VALIDATE_BOOL),

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\PublicStorage;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
@@ -38,10 +39,14 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Ensure public storage directories exist safely.
+     * Ensure local public storage directories exist when using the local public disk.
      */
     private function ensurePublicStorageReady(): void
     {
+        if (PublicStorage::diskName() !== 'public') {
+            return;
+        }
+
         $publicRoot = storage_path('app/public');
 
         try {
