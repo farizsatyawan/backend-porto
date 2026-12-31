@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\PublicStorage;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -12,8 +13,8 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-// Fallback route to serve public storage files when the web server or container
-// cannot follow the public/storage symlink directly.
+// Fallback route to serve public storage files from local public disk (legacy)
+// or redirect to the active S3/Supabase disk URL when assets live remotely.
 Route::get('/storage/{path}', function (string $path) {
     $normalizedPath = ltrim(str_replace('\\', '/', $path), '/');
 
@@ -21,14 +22,28 @@ Route::get('/storage/{path}', function (string $path) {
         abort(404);
     }
 
-    $disk = Storage::disk('public');
+    $localDisk = Storage::disk('public');
 
-    if (! $disk->exists($normalizedPath)) {
+    if (! $localDisk->exists($normalizedPath)) {
+        $activeDiskName = PublicStorage::diskName();
+
+        if ($activeDiskName !== 'public') {
+            try {
+                $activeDisk = Storage::disk($activeDiskName);
+
+                if ($activeDisk->exists($normalizedPath)) {
+                    return redirect()->away($activeDisk->url($normalizedPath));
+                }
+            } catch (\Throwable $e) {
+                error_log("[PublicStorage:serve] disk={$activeDiskName} path={$normalizedPath} error=" . $e->getMessage());
+            }
+        }
+
         abort(404);
     }
 
-    $fullPath = $disk->path($normalizedPath);
-    $rootPath = realpath($disk->path(''));
+    $fullPath = $localDisk->path($normalizedPath);
+    $rootPath = realpath($localDisk->path(''));
     $realFullPath = realpath($fullPath);
 
     if (
@@ -42,7 +57,7 @@ Route::get('/storage/{path}', function (string $path) {
 
     $mimeType = null;
     try {
-        $mimeType = $disk->mimeType($normalizedPath);
+        $mimeType = $localDisk->mimeType($normalizedPath);
     } catch (\Throwable) {
         $mimeType = null;
     }

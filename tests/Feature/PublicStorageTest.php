@@ -236,5 +236,9 @@ class PublicStorageTest extends TestCase
         $this->delete('/api/profiles/' . $profile->id)->assertOk();
         Storage::disk('s3')->assertMissing('profiles/' . $profile->profile_photo);
         Storage::disk('s3')->assertMissing('resumes/' . $profile->resume_pdf);
+
+        Storage::disk('s3')->put('profiles/legacy_link.jpeg', 'img-bytes');
+        $this->get('/storage/profiles/legacy_link.jpeg')
+            ->assertRedirect(Storage::disk('s3')->url('profiles/legacy_link.jpeg'));
     }
 }
